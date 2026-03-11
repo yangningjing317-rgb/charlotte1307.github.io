@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星海罗盘 | 职业潜能探索</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;700&display=swap');
+
+        :root {
+            --bg-top: #e0f2fe;
+            --bg-bottom: #bae6fd;
+            --primary-blue: #0ea5e9;
+            --primary-blue-hover: #0284c7;
+            --secondary-blue: #38bdf8;
+            --text-dark: #1e293b;
+            --text-muted: #64748b;
+            --white-glass: rgba(255, 255, 255, 0.75);
+            --intro-text-color: #0c4a6e;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Noto Serif SC', sans-serif;
+            background: linear-gradient(135deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+            color: var(--text-dark);
+            overflow: hidden; 
+        }
+
+        /* 3D 背景 */
+        #canvas-container {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0;
+            pointer-events: none;
+        }
+
+        /* 白光穿梭转场 */
+        #white-flash {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #ffffff; z-index: 9999; opacity: 0; pointer-events: none;
+            transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        #white-flash.active { opacity: 1; pointer-events: auto; }
+
+        /* 文本呼吸故事 */
+        #intro-story {
+            position: fixed; top: 35%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; z-index: 10; width: 100%;
+            transition: opacity 0.8s ease; /* 保证点击开始后能平滑消失 */
+        }
+        .story-text {
+            font-size: 1.8em; color: var(--intro-text-color); font-weight: 400;
+            letter-spacing: 4px; text-shadow: 0 0 15px rgba(255, 255, 255, 0.9);
+            position: absolute; width: 100%; left: 0; opacity: 0;
+            transition: opacity 1.5s ease-in-out;
+        }
+
+        /* 交互毛玻璃卡片 */
+        #intro-ui {
+            position: fixed; bottom: 15%; left: 50%; transform: translateX(-50%);
+            z-index: 20; display: none; opacity: 0;
+            transition: opacity 1.5s ease; text-align: center;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.25); backdrop-filter: blur(15px);
+            border-top: 1px solid rgba(255, 255, 255, 0.8);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 25px 45px; border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+        }
+        .glass-card p {
+            color: var(--intro-text-color); font-size: 1.05em; letter-spacing: 1px; margin: 0 0 15px 0;
+            font-weight: 700; text-shadow: 0 0 10px rgba(255,255,255,0.8);
+        }
+        
+        .input-wrapper { position: relative; display: inline-block; }
+        input[type="text"] {
+            background: transparent; border: none; border-bottom: 1.5px solid var(--intro-text-color);
+            padding: 8px 15px; font-size: 1.2em; color: var(--intro-text-color); text-align: center;
+            font-family: 'Noto Serif SC', serif; outline: none; width: 180px;
+            transition: all 0.3s ease; font-weight: bold;
+        }
+        input[type="text"]::placeholder { color: rgba(12, 74, 110, 0.4); font-weight: normal; }
+        
+        .input-glow {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 2px;
+            background: #fff; box-shadow: 0 0 15px 5px rgba(255, 255, 255, 0.8);
+            opacity: 0; transition: opacity 0.2s; pointer-events: none;
+        }
+
+        .start-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            margin-top: 25px; padding: 12px 35px; font-size: 1.1em;
+            background: var(--intro-text-color); color: white;
+            border: none; border-radius: 30px; cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1); font-family: inherit; font-weight: bold;
+        }
+        .start-btn:hover { background: var(--primary-blue); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(14, 165, 233, 0.4); }
+
+        /* 主容器 */
+        .container {
+            width: 100%; max-width: 800px; margin: 0 auto; padding: 20px;
+            height: 100vh; box-sizing: border-box; position: relative; z-index: 10;
+            display: none; overflow-y: auto;
+        }
+        .container::-webkit-scrollbar { display: none; }
+
+        .greeting {
+            position: absolute; top: 20px; right: 20px;
+            font-size: 1.05em; color: var(--text-muted); font-style: italic;
+            background: rgba(255,255,255,0.6); padding: 8px 18px; border-radius: 20px;
+            backdrop-filter: blur(10px); box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+        }
+
+        .screen { display: none; animation: fadeUp 0.6s ease; padding-top: 60px; padding-bottom: 50px; }
+        .screen.active { display: block; }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 答题区 */
+        .progress-container { width: 100%; height: 4px; background: rgba(255,255,255,0.6); border-radius: 10px; margin-bottom: 25px; }
+        .progress-bar { height: 100%; width: 0%; background: var(--primary-blue); transition: 0.6s ease; border-radius: 10px; }
+        .page-quote { text-align: center; color: var(--primary-blue); margin-bottom: 25px; font-style: italic; font-size: 0.95em; }
+        
+        .page { display: none; animation: fadeUp 0.5s ease; }
+        .page.active { display: block; }
+
+        .question-card {
+            background: var(--white-glass); border-radius: 16px; padding: 18px 22px; margin-bottom: 16px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.02); border: 1px solid rgba(255,255,255,0.8);
+        }
+        .question-text { font-size: 1.05em; margin-bottom: 15px; font-weight: bold; }
+
+        .rating-group { display: flex; gap: 5px; justify-content: space-between; }
+        .rating-item { flex: 1; }
+        .rating-item input { display: none; }
+        .rating-item label {
+            display: flex; align-items: center; justify-content: center; height: 32px;
+            background: #fff; border: 1px solid #bae6fd; border-radius: 6px;
+            font-size: 0.75em; color: var(--text-muted); font-weight: bold;
+            cursor: pointer; box-shadow: 0 3px 0 #bae6fd; 
+            transition: all 0.15s cubic-bezier(0.25, 0.8, 0.25, 1); text-align: center; padding: 0 2px;
+        }
+        .rating-item label:hover { transform: translateY(-1px); box-shadow: 0 4px 0 var(--secondary-blue); color: var(--primary-blue); }
+        .rating-item input:checked + label {
+            background: var(--primary-blue); border-color: var(--primary-blue); color: white;
+            box-shadow: 0 0px 0 #0284c7; transform: translateY(3px); 
+        }
+
+        .nav-buttons { display: flex; justify-content: space-between; margin-top: 30px; }
+        .btn-outline, .btn-primary {
+            padding: 10px 22px; border-radius: 30px; cursor: pointer; transition: 0.3s; font-family: inherit; font-size: 0.95em;
+        }
+        .btn-outline { background: transparent; color: var(--text-muted); border: 1px solid #cbd5e1; }
+        .btn-outline:hover { border-color: var(--primary-blue); color: var(--primary-blue); }
+        .btn-primary { background: var(--primary-blue); color: white; border: none; box-shadow: 0 4px 12px rgba(14,165,233,0.3); font-weight: bold; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(14,165,233,0.4); }
+
+        /* 结果页 */
+        .report-card {
+            background: var(--white-glass); backdrop-filter: blur(20px); border-radius: 24px;
+            padding: 35px; text-align: left; box-shadow: 0 10px 40px rgba(0,0,0,0.05);
+            border: 1px solid #fff; margin-bottom: 30px;
+        }
+        .code-display {
+            font-size: 3.5em; font-weight: bold; color: var(--primary-blue);
+            letter-spacing: 5px; text-align: center; margin: 5px 0 20px 0;
+        }
+
+        .letters-breakdown { display: flex; gap: 10px; margin-bottom: 25px; }
+        .letter-card {
+            flex: 1; background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.9);
+            border-radius: 12px; padding: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.02);
+        }
+        .letter-card h4 { color: var(--primary-blue); margin: 0 0 8px 0; font-size: 1.05em; border-bottom: 1px dashed #bae6fd; padding-bottom: 5px;}
+        .letter-card p { font-size: 0.85em; color: var(--text-dark); margin: 0; line-height: 1.6; }
+        
+        .chart-container { width: 100%; max-width: 400px; height: 350px; margin: 0 auto 20px auto; position: relative; }
+
+        .report-card h3 { color: var(--primary-blue); border-bottom: 1px solid #e0f2fe; padding-bottom: 8px; margin-top: 20px; font-size: 1.1em;}
+        .tags-container { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+        .career-tag {
+            background: #fff; border: 1px solid var(--secondary-blue); color: var(--primary-blue);
+            padding: 8px 16px; border-radius: 20px; cursor: pointer; transition: 0.3s; font-size: 0.85em; font-weight: bold;
+        }
+        .career-tag:hover { background: var(--primary-blue); color: white; transform: translateY(-2px); box-shadow: 0 4px 10px rgba(14,165,233,0.3); }
+
+        /* 弹窗 */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(240, 249, 255, 0.7); backdrop-filter: blur(8px);
+            z-index: 1000; display: flex; justify-content: center; align-items: center;
+            opacity: 0; pointer-events: none; transition: 0.4s ease;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-content {
+            background: rgba(255, 255, 255, 0.95); width: 90%; max-width: 480px; border-radius: 20px;
+            padding: 35px; box-shadow: 0 20px 50px rgba(0,0,0,0.1); transform: translateY(20px); transition: 0.4s ease;
+            border: 1px solid #fff; position: relative;
+        }
+        .modal-overlay.active .modal-content { transform: translateY(0); }
+        .modal-title { color: var(--primary-blue); font-size: 1.4em; margin: 0 0 15px 0; border-bottom: 2px solid #e0f2fe; padding-bottom: 10px;}
+        .modal-close {
+            position: absolute; top: 15px; right: 20px; font-size: 1.2em;
+            color: var(--primary-blue); cursor: pointer; font-weight: bold; transition: 0.3s;
+        }
+        .modal-close:hover { transform: rotate(90deg); color: var(--primary-blue-hover); }
+
+        @media (max-width: 600px) {
+            .letters-breakdown { flex-direction: column; }
+            .rating-item label { font-size: 0.7em; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="white-flash"></div>
+
+<div id="intro-story">
+    <div class="story-text" id="text-1">漫长的成长里，我们收集了太多关于“你应该成为谁”的声音。</div>
+    <div class="story-text" id="text-2">直到那些喧闹的期许，渐渐掩盖了直觉的指引。</div>
+    <div class="story-text" id="text-3">抛开所有外界的标签。在这里，重新认识自己。</div>
+</div>
+
+<div id="intro-ui">
+    <div class="glass-card">
+        <p>开启这趟专属的探索之旅</p>
+        <div class="input-wrapper">
+            <input type="text" id="playerName" placeholder="你的名字是？" autocomplete="off">
+            <div class="input-glow" id="input-glow"></div>
+        </div>
+        <br>
+        <button class="start-btn" id="start-btn" onclick="triggerWormhole()">开始启程 ➔</button>
+    </div>
+</div>
+
+<div class="container" id="main-container">
+    <div class="greeting">你好，<span id="display-name">探索者</span></div>
+    
+    <div id="test-screen" class="screen">
+        <div class="progress-container"><div class="progress-bar" id="progress-bar"></div></div>
+        <form id="hollandForm"><div id="pages-container"></div></form>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <div class="report-card">
+            <h2 style="text-align: center; color: var(--text-muted); font-weight: normal; margin: 0; font-size: 1.2em;">你的专属潜能代码</h2>
+            <div class="code-display" id="final-code"></div>
+            
+            <div class="letters-breakdown" id="letters-container"></div>
+            
+            <div class="chart-container">
+                <canvas id="radarChart"></canvas>
+            </div>
+            
+            <h3>🌱 灵魂契合的职业方向</h3>
+            <p style="font-size: 0.85em; color: var(--text-muted); margin-top: 5px;">点击以下发光的标签，查看为你深度定制的百科解读：</p>
+            <div class="tags-container" id="career-tags-container"></div>
+
+            <button class="btn-primary" style="margin-top: 30px; width: 100%; display: block;" onclick="location.reload()">重新探索星海</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="career-modal" onclick="if(event.target===this)closeModal()">
+    <div class="modal-content">
+        <div class="modal-close" onclick="closeModal()">✕</div>
+        <h3 class="modal-title" id="modal-title">职业名称</h3>
+        <div class="modal-body" id="modal-desc" style="line-height: 1.8; color: var(--text-dark); font-size: 0.95em;">解说内容</div>
+    </div>
+</div>
+
+<script>
+    /* ==========================================
+       强力容错层：防止 3D 库因网络问题卡死全局
+       ========================================== */
+    let scene, camera, renderer, hexGroup, particlesMesh;
+    let isWormholeActive = false;
+    let cameraSpeed = 0;
+
+    // --- 绘制五角星纹理 ---
+    function createStarTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64; canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+
+        const spikes = 5;
+        const outerRadius = 30;
+        const innerRadius = 15;
+        let cx = 32, cy = 32;
+        let rot = Math.PI / 2 * 3;
+        let x = cx, y = cy;
+        let step = Math.PI / spikes;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - outerRadius);
+        for (let i = 0; i < spikes; i++) {
+            x = cx + Math.cos(rot) * outerRadius;
+            y = cy + Math.sin(rot) * outerRadius;
+            ctx.lineTo(x, y);
+            rot += step;
+
+            x = cx + Math.cos(rot) * innerRadius;
+            y = cy + Math.sin(rot) * innerRadius;
+            ctx.lineTo(x, y);
+            rot += step;
+        }
+        ctx.lineTo(cx, cy - outerRadius);
+        ctx.closePath();
+        
+        ctx.fillStyle = "rgba(255, 255, 255, 0.8)"; 
+        ctx.fill();
+
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    // 延迟检查以确保依赖项完全加载后再初始化 3D
+    window.onload = function() {
+        try {
+            if (typeof THREE !== 'undefined') {
+                const container = document.getElementById('canvas-container');
+                scene = new THREE.Scene();
+                camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.z = 15;
+
+                renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(window.devicePixelRatio);
+                container.appendChild(renderer.domElement);
+
+                // --- 星尘材质 ---
+                const starTexture = createStarTexture();
+                const particlesGeometry = new THREE.BufferGeometry();
+                const particlesCount = 800;
+                const posArray = new Float32Array(particlesCount * 3);
+                for(let i = 0; i < particlesCount * 3; i++) { posArray[i] = (Math.random() - 0.5) * 40; }
+                particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+                
+                window.particlesMaterial = new THREE.PointsMaterial({ 
+                    size: 0.6, 
+                    map: starTexture, 
+                    color: 0xffffff, 
+                    transparent: true, 
+                    opacity: 0, 
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                
+                particlesMesh = new THREE.Points(particlesGeometry, window.particlesMaterial);
+                scene.add(particlesMesh);
+
+                // --- 修改：使得六边形更加显眼 ---
+                hexGroup = new THREE.Group();
+                const hexGeometry = new THREE.BufferGeometry();
+                const hexVertices = [];
+                for (let i = 0; i <= 6; i++) {
+                    const theta = (i / 6) * Math.PI * 2;
+                    hexVertices.push(Math.cos(theta) * 4, Math.sin(theta) * 4, 0);
+                }
+                hexGeometry.setAttribute('position', new THREE.Float32BufferAttribute(hexVertices, 3));
+                
+                // 线条变更为明蓝色
+                window.hexMaterial = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 });
+                const hexagon = new THREE.Line(hexGeometry, window.hexMaterial);
+                
+                // 顶点星光变大，使六边形轮廓更加瞩目
+                window.pointsMat = new THREE.PointsMaterial({ size: 0.6, color: 0xffffff, transparent: true, opacity: 0 });
+                const hexPoints = new THREE.Points(hexGeometry, window.pointsMat);
+                
+                hexGroup.add(hexagon);
+                hexGroup.add(hexPoints);
+                scene.add(hexGroup);
+
+                let mouseX = 0; let mouseY = 0;
+                document.addEventListener('mousemove', (e) => {
+                    mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+                    mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+                });
+
+                function animate() {
+                    requestAnimationFrame(animate);
+                    if (!isWormholeActive) {
+                        hexGroup.rotation.z += 0.002;
+                        particlesMesh.rotation.y += 0.001;
+                        hexGroup.rotation.x += (mouseY * 0.3 - hexGroup.rotation.x) * 0.05;
+                        hexGroup.rotation.y += (mouseX * 0.3 - hexGroup.rotation.y) * 0.05;
+                    } else {
+                        cameraSpeed += 0.02;
+                        camera.position.z -= cameraSpeed;
+                        hexGroup.rotation.z += 0.05;
+                        particlesMesh.position.z += cameraSpeed;
+                    }
+                    renderer.render(scene, camera);
+                }
+                animate();
+
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+        } catch(e) { console.warn("3D Engine failed to load, gracefully degrading to 2D...", e); }
+    };
+
+    /* ==========================================
+       剧本动画与输入交互 (同步显示修改)
+       ========================================== */
+    const text1 = document.getElementById('text-1');
+    const text2 = document.getElementById('text-2');
+    const text3 = document.getElementById('text-3');
+    const introUi = document.getElementById('intro-ui');
+    const inputName = document.getElementById('playerName');
+
+    // 剧本时间轴重排
+    setTimeout(() => { text1.style.opacity = 1; }, 500); 
+    setTimeout(() => { text1.style.opacity = 0; }, 3500); 
+    
+    setTimeout(() => { text2.style.opacity = 1; }, 4500); 
+    setTimeout(() => { text2.style.opacity = 0; }, 7500); 
+    
+    // 8.5秒时：第三句话、交互面板、背景六边形星阵 同步浮现并保持
+    setTimeout(() => { 
+        text3.style.opacity = 1; 
+        
+        introUi.style.display = 'block';
+        setTimeout(() => { introUi.style.opacity = 1; }, 50);
+
+        if(window.particlesMaterial) gsapFade(window.particlesMaterial, 0.6, 2000); 
+        if(window.hexMaterial) gsapFade(window.hexMaterial, 1.0, 2000); 
+        if(window.pointsMat) gsapFade(window.pointsMat, 1.0, 2000); 
+    }, 8500); 
+
+    function gsapFade(material, targetOpacity, duration) {
+        if(!material) return;
+        const start = material.opacity; const change = targetOpacity - start;
+        const startTime = performance.now();
+        function update(time) {
+            const elapsed = time - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            material.opacity = start + change * progress;
+            if(progress < 1) requestAnimationFrame(update);
+        }
+        requestAnimationFrame(update);
+    }
+
+    inputName.addEventListener('input', () => {
+        const glow = document.getElementById('input-glow');
+        glow.style.opacity = 1; setTimeout(() => { glow.style.opacity = 0; }, 200);
+    });
+
+    function triggerWormhole() {
+        const name = inputName.value.trim() || "探索者";
+        document.getElementById('display-name').innerText = name;
+        
+        // UI与文字同步隐去
+        introUi.style.opacity = 0;
+        document.getElementById('intro-story').style.opacity = 0; 
+        
+        if(typeof THREE !== 'undefined' && scene) isWormholeActive = true;
+
+        setTimeout(() => {
+            const flash = document.getElementById('white-flash');
+            flash.classList.add('active');
+            
+            setTimeout(() => {
+                document.getElementById('canvas-container').style.display = 'none'; 
+                document.getElementById('intro-story').style.display = 'none';
+                document.getElementById('intro-ui').style.display = 'none';
+                
+                document.getElementById('main-container').style.display = 'block';
+                document.getElementById('test-screen').classList.add('active');
+                initTest(); 
+                
+                flash.classList.remove('active');
+            }, 800);
+        }, 800); 
+    }
+
+    /* ==========================================
+       数据库与底层逻辑
+       ========================================== */
+    const originalQuestions = [
+        { type: 'R', text: "我喜欢组装、维修机械或精密电子设备。" },
+        { type: 'R', text: "我喜欢使用专业工具进行手工制作或木工作业。" },
+        { type: 'R', text: "我喜欢在户外进行地质勘测、动植物测量或实地考察。" },
+        { type: 'R', text: "我喜欢操作重型机械或驾驶工程车辆。" },
+        { type: 'R', text: "我喜欢维护和操作计算机硬件或处理电子元件。" },
+        { type: 'I', text: "我喜欢在实验室进行物理、化学或生物实验。" },
+        { type: 'I', text: "我喜欢运用统计软件进行复杂的数据分析与处理。" },
+        { type: 'I', text: "我喜欢阅读科学文献，研究学术领域的前沿问题。" },
+        { type: 'I', text: "我喜欢解决高等数学问题或探究事物背后的逻辑原理。" },
+        { type: 'I', text: "我喜欢针对特定的现象设计严谨的实证研究。" },
+        { type: 'A', text: "我喜欢构思并绘制插画、图纸或设计视觉作品。" },
+        { type: 'A', text: "我喜欢撰写小说、剧本或其他形式的创意文学作品。" },
+        { type: 'A', text: "我喜欢演奏乐器、创作音乐或参与音乐编排。" },
+        { type: 'A', text: "我喜欢参与戏剧、话剧或舞蹈等舞台表演。" },
+        { type: 'A', text: "我喜欢进行空间、服装或多媒体形式的艺术设计。" },
+        { type: 'S', text: "我喜欢在教育机构传授知识、教导学生。" },
+        { type: 'S', text: "我喜欢为他人提供心理咨询或情感上的辅导。" },
+        { type: 'S', text: "我喜欢参与社会公益组织或志愿者服务。" },
+        { type: 'S', text: "我喜欢协助他人制定个人发展、升学或职业规划。" },
+        { type: 'S', text: "我喜欢照顾病患、老人或有特殊需要的群体。" },
+        { type: 'E', text: "我喜欢创办并经营属于自己的企业或项目。" },
+        { type: 'E', text: "我喜欢在团队内担任主管，管理团队运作与资源分配。" },
+        { type: 'E', text: "我喜欢参与商业谈判或买卖金融产品。" },
+        { type: 'E', text: "我喜欢策划营销活动并向他人推销产品或理念。" },
+        { type: 'E', text: "我喜欢在会议上发表演讲以争取资源或扩大影响力。" },
+        { type: 'C', text: "我喜欢使用办公软件建立和维护结构化的数据表格。" },
+        { type: 'C', text: "我喜欢仔细校对文件、账目或记录以排查细节错误。" },
+        { type: 'C', text: "我喜欢对档案、报告或信件进行系统化归档与分类。" },
+        { type: 'C', text: "我喜欢按照既定规则和标准操作流程处理行政事务。" },
+        { type: 'C', text: "我喜欢记录库存、跟进物流或进行详细的成本核算。" }
+    ];
+
+    const letterDict = {
+        'R': { title: "R 现实型", desc: "务实笃行。偏好解决具体实在的问题，享受通过实际操作将想法落地的过程。" },
+        'I': { title: "I 研究型", desc: "理性探索。具备极强的逻辑分析能力，信赖科学探索与统计模型找寻客观规律。" },
+        'A': { title: "A 艺术型", desc: "灵感创造。直觉敏锐且富有想象力，善于在非结构化的环境中以艺术形式表达自我。" },
+        'S': { title: "S 社会型", desc: "温暖共情。具备强烈的同理心，热衷启发与帮助他人，在乎生命交流的温度。" },
+        'E': { title: "E 企业型", desc: "卓越引领。充满自信与野心，擅长统筹资源发挥影响力，带领团队达成宏伟目标。" },
+        'C': { title: "C 常规型", desc: "秩序守护。极度注重细节与条理，善于处理数据与规范流程，是组织的基石。" }
+    };
+
+    const userCombos = {
+        'RIE': ['机械工程师', '土木工程师', '电子技术员', '软件测试员', '测量员'],
+        'RCI': ['机械工程师', '土木工程师', '电子技术员', '软件测试员', '测量员'],
+        'RES': ['体育教练', '户外拓展领队', '农场主', '警察', '消防员'],
+        'RSE': ['体育教练', '户外拓展领队', '农场主', '警察', '消防员'],
+        'REC': ['生产车间主管', '物流经理', '厨师', '电工', '木匠'],
+        'RCE': ['生产车间主管', '物流经理', '厨师', '电工', '木匠'],
+        'IRC': ['计算机程序员', '数据分析师', '医学检验员', '化学家', '天文学家'],
+        'ICR': ['计算机程序员', '数据分析师', '医学检验员', '化学家', '天文学家'],
+        'IAS': ['大学教授', '社会学家', '心理学家', '人类学家', '经济学家'],
+        'ISA': ['大学教授', '社会学家', '心理学家', '人类学家', '经济学家'],
+        'IRE': ['医生', '牙医', '科研项目负责人', '系统工程师'],
+        'IER': ['医生', '牙医', '科研项目负责人', '系统工程师'],
+        'ASE': ['戏剧/美术教师', '艺术指导', '心理剧治疗师', '自媒体创作者'],
+        'AES': ['戏剧/美术教师', '艺术指导', '心理剧治疗师', '自媒体创作者'],
+        'AIR': ['建筑设计师', '工业设计师', '作家', '摄影师', '音乐家'],
+        'ARI': ['建筑设计师', '工业设计师', '作家', '摄影师', '音乐家'],
+        'AEC': ['广告文案策划', '公关专员', '编辑', '展会设计师'],
+        'ACE': ['广告文案策划', '公关专员', '编辑', '展会设计师'],
+        'SEC': ['教师', '学校辅导员', '人力资源专员', '社会工作者', '护士'],
+        'SCE': ['教师', '学校辅导员', '人力资源专员', '社会工作者', '护士'],
+        'SIA': ['临床心理学家', '特殊教育教师', '言语治疗师', '牧师'],
+        'SAI': ['临床心理学家', '特殊教育教师', '言语治疗师', '牧师'],
+        'SRE': ['理疗师', '康复指导师', '急救人员', '职业指导顾问'],
+        'SER': ['理疗师', '康复指导师', '急救人员', '职业指导顾问'],
+        'ESC': ['销售经理', '市场营销总监', '政客', '法官', '校长'],
+        'ECS': ['销售经理', '市场营销总监', '政客', '法官', '校长'],
+        'EAS': ['律师', '活动策划总监', '公关经理', '娱乐经纪人'],
+        'ESA': ['律师', '活动策划总监', '公关经理', '娱乐经纪人'],
+        'ERC': ['房地产经纪人', '餐饮店经理', '零售店长', '采购员'],
+        'ECR': ['房地产经纪人', '餐饮店经理', '零售店长', '采购员'],
+        'CSE': ['会计', '财务分析师', '银行柜员', '税务稽查员', '行政助理'],
+        'CES': ['会计', '财务分析师', '银行柜员', '税务稽查员', '行政助理'],
+        'CRI': ['审计员', '质量控制检验员', '制图员', '图书管理员'],
+        'CIR': ['审计员', '质量控制检验员', '制图员', '图书管理员'],
+        'CSA': ['秘书', '前台接待', '档案管理员'],
+        'CAS': ['秘书', '前台接待', '档案管理员']
+    };
+
+    const careerDescriptions = {
+        "机械工程师": "物理世界的设计师。主要负责机械设备与热力系统的研发制造，运用物理学原理进行图纸绘制，将理论转化为实际产品并按标准流程推进项目落地。",
+        "土木工程师": "基础设施的建造者。需要适应现场勘测，运用严谨思维进行地质与力学计算。关乎公共安全，必须严格恪守建筑规范，将设计转化为宏伟实体。",
+        "电子技术员": "精密设备的“医师”。协助开发与维修电子系统，依靠强大的实操能力进行精细的电路排查，分析故障逻辑，并严格遵循安全规范记录设备运转数据。",
+        "软件测试员": "数字世界的质量守门员。设计测试用例寻找代码漏洞，预判用户的极端操作。需要极大的耐心，按部就班地执行规范化测试，守护软件的可靠性。",
+        "测量员": "大地坐标的描绘者。利用高精度仪器在野外勘测地形，运用数学空间计算处理测绘数据。工作要求对边界与制图标准绝对忠实，以精准数据定义物理空间。",
+        "体育教练": "结合体能实操与人际互动，通过科学的训练计划指导学员提升运动技能。既要进行实体示范，又需具备统筹能力，激励团队达成竞技目标。",
+        "户外拓展领队": "在自然环境中带领团队挑战自我。具备野外生存技能与安全意识，同时运用组织统筹与共情力激发团队协作，帮助成员突破心理舒适区。",
+        "农场主": "农业生产的实干管理者。不仅要亲自参与种植、养殖的体力劳动与机械操作，还需具备商业头脑来统筹农产品销售与人员管理。",
+        "警察": "维护社会治安的守护者。工作充满体能与战术挑战，需熟练使用警用装备。面对复杂的社会群体，通过威严的指令与耐心的沟通预防犯罪、解决冲突。",
+        "消防员": "高危环境中的逆行者。熟练操作专业救援设备和重型机械，在灾害现场执行极具挑战的体力任务，冲锋在前保护公众生命财产安全。",
+        "生产车间主管": "制造业的一线指挥官。精通机械设备操作与生产工艺，通过高效管理带领工人团队，严格监督质量控制流程，确保产能目标达成。",
+        "物流经理": "供应链的调度核心。了解仓储与运输设备的运作实体，统筹货物流转。高度依赖数据与条理，确保庞大物流网络高效、低成本运转。",
+        "厨师": "厨房里的实干艺术家。高度依赖双手与厨具的配合掌控火候。在大型餐厅中，还需统筹后厨团队、控制食材成本并遵循标准化的出餐流程。",
+        "电工": "电力系统的搭建与维护专家。熟练掌握专业工具，进行线路排查与设备安装。必须严格遵守安全操作规程与图纸规范，确保电力传输安全。",
+        "木匠": "塑造木材的传统工匠。精通各类木工工具的使用与材料特性。无论是打造家具还是建筑框架，都需要精准的测量与标准化的工序落实。",
+        "计算机程序员": "构建数字世界的工程师。擅长运用计算思维拆解难题，在高度结构化的环境中，将抽象的算法逻辑转化为解决实际问题的程序代码。",
+        "数据分析师": "挖掘信息规律的侦探。依托严谨的统计分析与数学模型，熟练运用软件工具处理海量客观数据。追求极致的准确性，为各类商业决策提供量化支撑。",
+        "医学检验员": "医疗诊断的幕后英雄。在实验室操作高精尖仪器，通过生化分析探寻病理真相。需要极端的细致与流程控制，确保每一份检验报告绝对可靠。",
+        "化学家": "物质结构的探索者。在实验室中利用精密仪器进行物质合成与分析。致力于发现化学反应新规律，工作需严格遵守实验规范与安全记录。",
+        "天文学家": "宇宙规律的观测者。借助巨型望远镜收集星体数据，运用高等数学与物理学进行深度理论推演，在海量观测记录中探索星系演化奥秘。",
+        "大学教授": "学术领域的深耕者。致力于前沿理论探索，探究事物本质与运行规律。具备深厚人文素养，通过授课将复杂知识启发式地传授给学生。",
+        "社会学家": "人类行为的观察者。通过定性或定量的研究方法剖析社会现象背后的深层逻辑。关注人类福祉，以独特的视角为解决社会问题提供理论指导。",
+        "心理学家": "人类心智的解码者。运用科学研究方法分析心理机制，具备敏锐的共情力。通过咨询或理论研究，帮助个体疗愈创伤，促进心智健康成长。",
+        "人类学家": "文化多样性的探寻者。通过长期田野调查深入不同族群，研究社会风俗。以客观包容的视角记录并解读人类文明的丰富样貌。",
+        "经济学家": "资源配置规律的解析者。建立复杂的数学模型分析宏观经济走势。关注经济政策对民生的影响，以深邃的洞察力预测趋势，提供智力支持。",
+        "医生": "科学与人学的结合。掌握深厚医学理论进行精准诊断，熟练运用医疗器械进行实操。具备果断的决策力，在紧急情况下主导治疗方案挽救生命。",
+        "牙医": "口腔健康的工程师。精通口腔病理解剖，高度依赖极其精细的手部操作和牙科设备。经营诊所还需具备商业统筹与客户沟通能力。",
+        "科研项目负责人": "实验室里的CEO。具备顶尖的研究能力与实验操作经验，同时负责统筹经费、管理团队、推进进度，将前沿科学设想转化为落地成果。",
+        "系统工程师": "复杂工程的规划者。负责大型技术系统架构设计，结合深厚的数理逻辑与硬件基础，统筹各子系统集成优化，确保系统高效运转。",
+        "戏剧/美术教师": "美学启蒙的播种者。热爱艺术创作并乐于传授。不仅激发学生的想象力，还通过组织画展或演出，锻炼学生的团队协作与自我表达。",
+        "艺术指导": "视觉风格的掌舵人。在影视或广告中统筹美学概念，具备极高审美。通过出色的沟通与统筹能力协调摄影、美术团队，将脑海愿景转化为震撼成品。",
+        "心理剧治疗师": "戏剧与疗愈的跨界者。通过角色扮演等形式，引导参与者释放压抑情感。在团体中需具备强大的场面把控与情绪引导能力。",
+        "自媒体创作者": "个人品牌塑造者。通过图文或视频输出独特创意，热衷与粉丝互动建立连接。敏锐捕捉平台风向，实现内容广泛传播与商业变现。",
+        "建筑设计师": "空间创造者。构思充满感染力的建筑形态，同时运用工程力学等严谨知识，深入了解材料物理属性，将设计图纸化为稳固实体。",
+        "工业设计师": "体验优化师。致力于让产品兼具美学价值与实用功能。紧密结合制造工艺与材料科学，通过模型制作提升日常用品的生活品质。",
+        "作家": "文字与视觉的构建者。不仅需要丰富的想象力，还要有严密的逻辑。用充满灵魂的文字，为读者构建奇妙的认知世界。",
+        "摄影师": "光影瞬间的捕手。拥有独特构图与色彩感知，熟练操作精密光学设备。常需研究光线规律或后期数字图像处理原理，是技术与艺术的融合。",
+        "音乐家": "声音情感的表达者。通过旋律抒发内心世界，熟练掌握乐器演奏技巧或音频设备实操。创作中离不开对乐理结构与声学原理的深入研究。",
+        "广告文案策划": "商业理念包装大师。以极具创意的文字抓住消费者眼球。工作高度结果导向，旨在提升品牌影响力，并需在预算与截稿日期内完成输出。",
+        "公关专员": "企业形象塑造者。擅长撰写富有感染力的公关策划。在媒体对接中展现强大说服力，并遵循严谨的发布规范与信息存档制度维护组织声誉。",
+        "编辑": "文字内容把关人。具备出色的文字审美，敏锐捕捉读者偏好与市场风向。日常极其细致地进行错别字校对、排版调整，严格遵守出版规范。",
+        "展会设计师": "商业空间搭建者。设计极具视觉冲击力的展位帮助企业达成拓展目标。必须精确计算展台尺寸、控制成本并符合场馆的安全消防标准。",
+        "教师": "知识与品格的引路人。需要精心进行课程与教学设计，将知识巧妙融入课堂。用同理心关注个体成长，营造积极学习氛围。",
+        "学校辅导员": "校园心理守护者。提供情感支持帮助学生应对成长烦恼。具备协调学校与家庭资源的组织力，妥善、规范地管理学生档案与辅导记录。",
+        "人力资源专员": "组织的人际润滑剂。关注员工职业发展与福利，为企业战略选拔人才。工作涉及薪酬计算及人事档案管理，需要极强的规则意识与细致度。",
+        "社会工作者": "弱势群体的援助者。以强烈的利他主义深入社区提供支持。具备统筹社会援助资源的能力，并按规定规范记录个案进展撰写评估报告。",
+        "护士": "医疗体系温暖的基石。在临床一线提供贴心护理与情感支持。高度执行医嘱，严谨准确地进行给药与生命体征记录，紧急时刻展现高效协调能力。",
+        "临床心理学家": "心灵疗愈专家。运用同理心建立安全的咨访关系，结合病理研究与评估工具。治疗中常借助灵活且富有创造性的疗法帮助来访者重塑认知。",
+        "特殊教育教师": "特需儿童的使者。充满爱心，深入研究发育障碍的干预方法。擅长设计极具创意且生动有趣的教学活动，帮助特殊儿童融入社会发掘潜能。",
+        "言语治疗师": "沟通障碍的桥梁。关注患者社交需求，运用语音学原理分析语言障碍成因。通过设计富有互动性与趣味性的发音训练帮助患者重获表达能力。",
+        "牧师": "精神信仰引导者。倾听并抚慰信众心灵，深入研究神学经典与宗教哲学。通过富有感染力和启发性的讲道或仪式，为群体提供道德指引。",
+        "理疗师": "身体机能的康复推手。充满助人热情，熟练运用解剖学知识或专业器械缓解患者病痛。设定康复目标，督促并激励患者坚持枯燥的训练。",
+        "康复指导师": "健康生活规划师。关注伤后患者生活质量，指导他们使用辅助器具或进行体能训练。通过强有力的引导与沟通，帮助他们重建独立生活信心。",
+        "急救人员": "生命防线守护者。在极具压力的突发环境中，依靠精湛的急救器械操作技术挽救生命。强烈的救死扶伤使命感与现场果断的调度能力不可或缺。",
+        "职业指导顾问": "职业生涯的导航员。热衷帮助他人发掘职业兴趣，掌握测评工具使用方法。通过有影响力的咨询，推动个体做出明智的职业决策。",
+        "销售经理": "业绩增长的引擎。以达成销售指标为核心目标，擅长通过人际交往建立客户信任。日常需要严谨的客户系统录入、合同审批与销售报表数据分析。",
+        "市场营销总监": "商业战略家。统筹品牌推广，深谙消费者心理与大众沟通。高度依赖市场调研数据的收集与投资回报率的精准核算分析，制定科学营销策略。",
+        "政客": "社会治理决策者。致力于推行政策理念、争取民众支持，频繁进行公众演讲倾听选民诉求。立法施政过程中必须严格遵循复杂的法律程序与行政规范。",
+        "法官": "法庭秩序与正义的裁决者。在法庭上拥有绝对主导权，倾听控辩双方陈述。以极其严谨的态度审查证据链，严格依据法律条文与过往判例做出公正裁决。",
+        "校长": "校园运作的掌舵人。作为最高管理者确立办学愿景，关心师生福祉与校园文化建设。同时处理繁杂的行政审批、教育经费预算和各项规章制度的落实。",
+        "律师": "法律竞技场的先锋。以争取当事人利益为驱动。在法庭辩论中运用极具逻辑与感染力的表达技巧，洞察各方心理，在复杂的人际与法律博弈中占据上风。",
+        "活动策划总监": "盛典的幕后导演。主导商业活动的规划与招商，追求震撼的视觉与创意环节设计。协调多方团队与现场人流，确保宾客获得极佳的社交体验。",
+        "公关经理": "品牌声誉护航员。在复杂的舆论环境中主导传播战役。擅长策划富有情感共鸣的事件，与媒体及公众建立紧密且友好的互动关系。",
+        "娱乐经纪人": "明星IP的商业推手。负责包装推广艺人，追求商业利益最大化。具备极高的造星审美与娱乐内容策划能力，在错综复杂的行业中建立深厚人脉资源。",
+        "房地产经纪人": "促成交易的桥梁。以成交房屋为强烈驱动，频繁穿梭于各类楼盘实地勘察。交易环节涉及繁琐的产权核验、贷款计算与严谨的合同条款签署。",
+        "餐饮店经理": "餐厅运营总指挥。为门店利润指标负责，深入后厨前厅监督食材质量与卫生状况。精细管理采购清单、库存盘点与标准化的财务流水报表。",
+        "零售店长": "终端门店操盘手。背负门店销售业绩与人员管理指标，日常涉及货架整理等实操。必须严格执行收银结算、入库核对与标准化的客户服务流程。",
+        "采购员": "供应链谈判专家。代表企业与供应商博弈争取最优价格。实地考察评估产品的物理材质与生产工艺，把控预算、处理复杂的订单合同与账单。",
+        "会计": "财富的记账人。终日与数字为伴，确保每一笔财务记录的合规与精准。定期与各部门沟通核对，通过编制财务报表为企业成本控制提供决策支持。",
+        "财务分析师": "商业数据的翻译官。通过对海量财务数据的建模整理，解答企业经营状况。向非财务部门解释晦涩的数据指标，为企业扩张战略提供关键导向。",
+        "银行柜员": "金融前台执行者。严格按照银行业标准化操作规程处理业务。直接面对客户提供耐心专业服务，同时肩负向客户营销理财等金融产品的业绩考核。",
+        "税务稽查员": "税收捍卫者。以极高的细致度审查企业财务账簿揪出漏洞。执法过程中需面对面质询纳税人，并凭借公权力坚决追缴税款执行处罚。",
+        "行政助理": "办公室运转的齿轮。负责文件归档、日程安排等标准化事务。作为沟通桥梁热情接待访客并协调内部关系，协助主管推进会议决议与行政指令落实。",
+        "审计员": "财务质检员。依据严苛准则审查企业账目，深入实地盘点资产。运用强大的逻辑分析能力查找数据间的异常与断层，出具具有法律效力的报告。",
+        "质量控制检验员": "合格守门人。严格按照行业标准体系，使用精密测量仪器对实体产品把关。通过对瑕疵品的成分分析与统计研究找出工艺缺陷。",
+        "制图员": "图纸规范执行者。熟练掌握专业软件，保证线条尺寸绝对精确。了解材质设备的物理特性，具备空间解析几何思维处理复杂图纸。",
+        "图书管理员": "知识宝库整理者。按照复杂分类法对海量书籍编号录入。工作涉及图书的搬运实体排架，并运用信息检索技术协助读者高效寻找学术资料。",
+        "秘书": "高效辅助系统。精准无误地起草文件与安排日程表。以高情商处理内外人际关系，在会议布置或文档排版中展现优雅得体的审美与文字品味。",
+        "前台接待": "企业形象门面。负责登记访客等规范化的日常流程。用亲切的沟通技巧接待来宾，负责大堂环境布置维护，营造充满美感与温馨氛围的空间体验。",
+        "档案管理员": "历史记忆保存者。遵循严密的归档制度，将海量文件分类并妥善保管。提供查阅服务时展现耐心，在整理历史文献时体会文字与岁月的沉淀。"
+    };
+
+    /* ==========================================
+       流程控制与真正修复的图表渲染 (锁定 0-25分)
+       ========================================== */
+    const labels = ['1-毫无共鸣', '2-轻微', '3-中立', '4-认同', '5-心之所向'];
+    const pageQuotes = [
+        "“第一眼的直觉，往往藏着内心的真实答案。”",
+        "“在逻辑与直觉的交织中，寻找属于你的星光。”",
+        "“不要思考对错，只问自己的心是否欢喜。”",
+        "“每一次选择，都在为你未来的画布上色。”",
+        "“带着坚定的步伐，走向更广阔的旷野。”",
+        "“马上就要揭晓了，愿你能遇见最真实的自己。”"
+    ];
+
+    // 严谨的 Fisher-Yates 洗牌算法
+    function shuffle(array) {
+        let currentIndex = array.length, randomIndex;
+        while (currentIndex != 0) {
+            randomIndex = Math.floor(Math.random() * currentIndex);
+            currentIndex--;
+            [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+        }
+        return array;
+    }
+
+    function initTest() {
+        shuffledQuestions = shuffle([...originalQuestions]);
+        const container = document.getElementById('pages-container');
+        
+        for (let p = 1; p <= 6; p++) {
+            let html = `<div class="page ${p === 1 ? 'active' : ''}" id="page-${p}">`;
+            html += `<div class="page-quote">${pageQuotes[p-1]}</div>`;
+            const start = (p - 1) * 5;
+            for (let i = 0; i < 5; i++) {
+                const qIdx = start + i;
+                html += `
+                    <div class="question-card">
+                        <div class="question-text">${qIdx + 1}. ${shuffledQuestions[qIdx].text}</div>
+                        <div class="rating-group">
+                            ${[1,2,3,4,5].map(v => `
+                                <div class="rating-item">
+                                    <input type="radio" name="q${qIdx}" id="q${qIdx}_${v}" value="${v}">
+                                    <label for="q${qIdx}_${v}">${labels[v-1]}</label>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>`;
+            }
+            html += `<div class="nav-buttons">`;
+            if (p > 1) html += `<button type="button" class="btn-outline" onclick="goPage(${p}, ${p - 1})">回顾修改</button>`;
+            else html += `<div></div>`;
+            if (p < 6) html += `<button type="button" class="btn-primary" onclick="goPage(${p}, ${p + 1})">继续前行</button>`;
+            else html += `<button type="button" class="btn-primary" onclick="submitTest()">生成图谱</button>`;
+            html += `</div></div>`;
+            container.innerHTML += html;
+        }
+        document.getElementById('progress-bar').style.width = '16.66%';
+    }
+
+    function goPage(curr, next) {
+        if (next > curr) {
+            const start = (curr - 1) * 5;
+            for (let i = 0; i < 5; i++) {
+                if (!document.querySelector(`input[name="q${start + i}"]:checked`)) {
+                    alert("温柔提醒：请点亮这一页所有的选项哦 ✨"); return;
+                }
+            }
+        }
+        document.getElementById(`page-${curr}`).classList.remove('active');
+        document.getElementById(`page-${next}`).classList.add('active');
+        document.getElementById('progress-bar').style.width = ((next / 6) * 100) + '%';
+        document.querySelector('.container').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function submitTest() {
+        const start = 25;
+        for (let i = 0; i < 5; i++) {
+            if (!document.querySelector(`input[name="q${start + i}"]:checked`)) {
+                alert("就差最后几步啦，请完成本页测试 ✨"); return;
+            }
+        }
+
+        // 分数计算逻辑 (经过严格检验)
+        let scores = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
+        for (let i = 0; i < 30; i++) {
+            const val = document.querySelector(`input[name="q${i}"]:checked`).value;
+            scores[shuffledQuestions[i].type] += parseInt(val);
+        }
+
+        const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+        const top3 = sorted.slice(0, 3).map(i => i[0]).join('');
+        document.getElementById('final-code').innerText = top3;
+
+        let lettersHTML = '';
+        for(let i=0; i<3; i++){
+            const char = top3[i];
+            lettersHTML += `<div class="letter-card"><h4>${letterDict[char].title}</h4><p>${letterDict[char].desc}</p></div>`;
+        }
+        document.getElementById('letters-container').innerHTML = lettersHTML;
+
+        // 终极修复：锁定 Chart.js 缩放比例，并强制显示各维度具体得分
+        try {
+            if(typeof Chart !== 'undefined') {
+                const ctx = document.getElementById('radarChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: [
+                            `现实型(R): ${scores.R}分`,
+                            `研究型(I): ${scores.I}分`,
+                            `艺术型(A): ${scores.A}分`,
+                            `社会型(S): ${scores.S}分`,
+                            `企业型(E): ${scores.E}分`,
+                            `常规型(C): ${scores.C}分`
+                        ],
+                        datasets: [{
+                            label: '潜能得分',
+                            data: [scores.R, scores.I, scores.A, scores.S, scores.E, scores.C],
+                            backgroundColor: 'rgba(14, 165, 233, 0.3)', 
+                            borderColor: '#0ea5e9',
+                            pointBackgroundColor: '#fff', 
+                            pointBorderColor: '#0ea5e9', 
+                            borderWidth: 2,
+                            pointRadius: 4
+                        }]
+                    },
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false,
+                        scales: { 
+                            r: { 
+                                angleLines: { color: 'rgba(14, 165, 233, 0.15)' }, 
+                                grid: { color: 'rgba(14, 165, 233, 0.15)' }, 
+                                pointLabels: { font: { size: 12, family: "'Noto Serif SC', serif", weight: 'bold' }, color: '#0c4a6e' }, 
+                                min: 0,   // 修复核心：死锁原点为 0 分
+                                max: 25,  // 修复核心：死锁最外圈为满分 25 分
+                                ticks: { display: false, stepSize: 5 } 
+                            } 
+                        }, 
+                        plugins: { legend: { display: false } } 
+                    }
+                });
+            } else { document.querySelector('.chart-container').style.display = 'none'; }
+        } catch(e) { document.querySelector('.chart-container').style.display = 'none'; }
+
+        let matchedRoles = userCombos[top3] || userCombos[top3.substring(0, 2) + Object.keys(userCombos).find(k => k.startsWith(top3.substring(0,2)))?.[2]] || ["未找到组合"];
+        if(matchedRoles.length === 1 && matchedRoles[0].includes("未找到")){
+            const backupKey = Object.keys(userCombos).find(k => k.startsWith(top3.substring(0, 2)));
+            if(backupKey) matchedRoles = userCombos[backupKey];
+            else matchedRoles = ['教师', '数据分析师'];
+        }
+
+        const tagsBox = document.getElementById('career-tags-container');
+        tagsBox.innerHTML = '';
+        matchedRoles.forEach(role => {
+            tagsBox.innerHTML += `<div class="career-tag" onclick="openModal('${role}')">${role}</div>`;
+        });
+
+        document.getElementById('test-screen').style.display = 'none';
+        document.getElementById('result-screen').style.display = 'block';
+        setTimeout(() => document.getElementById('result-screen').classList.add('active'), 50);
+        document.querySelector('.container').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openModal(role) {
+        document.getElementById('modal-title').innerText = role;
+        document.getElementById('modal-desc').innerText = careerDescriptions[role] || "这是一份极度贴合你性格底色与潜力的职业，它将为你带来长期的内心成就感与发挥空间。";
+        document.getElementById('career-modal').classList.add('active');
+    }
+    function closeModal() { document.getElementById('career-modal').classList.remove('active'); }
+</script>
+</body>
+</html>
